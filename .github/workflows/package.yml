@@ -27,6 +27,13 @@ on:
       data_seed_sha256:
         description: "Required SHA-256 when data_seed_url is supplied"
         type: string
+      aston_wifi:
+        description: "Build the kernel Wi-Fi stack (1=on like build-local.sh, 0=off fallback)"
+        type: choice
+        options:
+          - "1"
+          - "0"
+        default: "1"
 
 permissions:
   contents: read
@@ -196,6 +203,51 @@ jobs:
           if not path.is_file() and os.environ['INIT_DATA'] != 'true':
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
+      - name: wifi firmware and audio profile
+        env:
+          TFA_B64: ${{ secrets.SALAMI_TFA_CNT_B64 }}
+          REL_BASE: https://github.com/${{ github.repository }}/releases/download/ci-deps-v1
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib, subprocess, urllib.request
+          repo = pathlib.Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
+          dev = repo / "UniXNU-salami"
+          rel = os.environ["REL_BASE"]
+          pins = {
+              "amss.bin": (6090816, "43aadfd3df887f27de74020273aee484bac6a31dd53068f91baf2a9b094d6a68"),
+              "m3.bin": (299660, "0e72f44df7defc269fe92dcea25d4d409046c04b77d41c510c52879b3dfc1055"),
+              "board-2.bin": (2431968, "6a98237c743d864773a547e81e23f0c6dc721dcd7331926bee7381e2152e00fd"),
+              "wpa_supplicant-2.12.tar.gz": (4247413, "08e23937e16d0155e55cab2b51f51fbe10d80a1aa91c4e15442645059b737ef6"),
+          }
+          tmp = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "salami-inputs"
+          tmp.mkdir(parents=True, exist_ok=True)
+          for name, (size, sha) in pins.items():
+              dest = tmp / name
+              if not dest.exists():
+                  subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-m", "600", "-o", str(dest), f"{rel}/{name}"], check=True)
+              data = dest.read_bytes()
+              assert len(data) == size and hashlib.sha256(data).hexdigest() == sha, name
+          wcn = dev / "firmware/wcn7850"
+          wcn.mkdir(parents=True, exist_ok=True)
+          for name in ("amss.bin", "m3.bin", "board-2.bin"):
+              (wcn / name).write_bytes((tmp / name).read_bytes())
+          deps = dev / "drivers/Ath12kWifi/deps"
+          deps.mkdir(parents=True, exist_ok=True)
+          (deps / "wpa_supplicant-2.12.tar.gz").write_bytes((tmp / "wpa_supplicant-2.12.tar.gz").read_bytes())
+          print("wifi firmware and supplicant archive verified and staged")
+          PY
+          # Fetch/verify locked Ath12k Linux, FreeBSD and supplicant sources before the long build (with retries for git clones).
+          for attempt in 1 2 3; do
+            (cd UniXNU-salami/drivers/Ath12kWifi && python3 tools/fetch-sources.py) && break
+            echo "Ath12k fetch-sources attempt $attempt failed; retrying"; sleep 20
+          done
+          (cd UniXNU-salami/drivers/Ath12kWifi && python3 tools/fetch-sources.py --check)
+          # Speaker amplifier profile from the phone's own tfa98xx.cnt (stored base64 in secret).
+          printf '%s' "$TFA_B64" | base64 --decode > UniXNU-salami/tfa98xx.cnt
+          python3 UniXNU-salami/scripts/prepare-salami-tfa.py UniXNU-salami/tfa98xx.cnt
+          test -s UniXNU-salami/package/SalamiTfaConfig.h && echo "SalamiTfaConfig.h ready"
+
       - name: kernel and payload
         working-directory: UniXNU
         env:
@@ -207,6 +259,8 @@ jobs:
           # A new seed skips Setup but not the first-boot data migration (unixnu-patches/0002): the migration registers the
           # system apps and makes their app and group containers, which the iPadOS seed never got. The first boot is slow.
           UNIXNU_SEED_FIRST_BOOT_MIGRATION: "1"
+          ASTON_WIFI: ${{ inputs.aston_wifi }}
+          UNIXNU_APPSYNC_LEARN: "1"
         run: |
           trap 'df -h . || true' EXIT
           ./unixnu defconfig salami_ios27_defconfig -D ../UniXNU-salami
@@ -228,7 +282,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installation-seed
-          retention-days: 1
+          retention-days: 7
           path: |
             ${{ env.WORK }}/runtime/data.dbr
             ${{ env.WORK }}/runtime/inputs.json
@@ -260,7 +314,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: salami-ios27
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
           path: |
             ${{ env.WORK }}/kernel/kernel.macho
