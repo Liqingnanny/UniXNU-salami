@@ -219,6 +219,7 @@ jobs:
               "m3.bin": (299660, "0e72f44df7defc269fe92dcea25d4d409046c04b77d41c510c52879b3dfc1055"),
               "board-2.bin": (2431968, "6a98237c743d864773a547e81e23f0c6dc721dcd7331926bee7381e2152e00fd"),
               "wpa_supplicant-2.12.tar.gz": (4247413, "08e23937e16d0155e55cab2b51f51fbe10d80a1aa91c4e15442645059b737ef6"),
+            "a740_zap.mbn": (12088, "2984debc1e8cf5ad2d602917ac959eea05e962fdae5b0325632d318bb1a33b9f"),
           }
           tmp = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "salami-inputs"
           tmp.mkdir(parents=True, exist_ok=True)
@@ -232,6 +233,9 @@ jobs:
           wcn.mkdir(parents=True, exist_ok=True)
           for name in ("amss.bin", "m3.bin", "board-2.bin"):
               (wcn / name).write_bytes((tmp / name).read_bytes())
+          zdir = dev / ".cache/firmware/aston-gpu/qcom/sm8550/aston"
+          zdir.mkdir(parents=True, exist_ok=True)
+          (zdir / "a740_zap.mbn").write_bytes((tmp / "a740_zap.mbn").read_bytes())
           deps = dev / "drivers/Ath12kWifi/deps"
           deps.mkdir(parents=True, exist_ok=True)
           (deps / "wpa_supplicant-2.12.tar.gz").write_bytes((tmp / "wpa_supplicant-2.12.tar.gz").read_bytes())
