@@ -24,15 +24,15 @@ kit = "sheng"
 soc_source = "sm8550"
 os_profile = "ios-27.0.1-24A446"
 
-# The iOS partition carved from the end of Android's userdata (dual_sys plan-32g, 32 GiB; on this unit userdata is sda14). ShengUfs is built to match the
+# The iOS partition carved from the end of Android's userdata (Scheme B, 64 GiB; on this OP591BL1 unit userdata is sda14). ShengUfs is built to match the
 # GPT name "unixnu" only (drivers/ShengUfs/RootLayout.h); Android's userdata is never opened. The image file keeps the upstream
 # name userdata-root.img; it is written to unixnu, never to userdata.
 [userdata]
-# This unit's own numbers. No TWRP decrypts salami's /data on Android 17, so tools/salami-partition.py (wipe variant, UniXNU
-# gpt.py) wrote the GPT from crDroid recovery and Format data rebuilt userdata. Never copy aston's numbers.
+# OP591BL1 (256 GB, HyperOS 4 dual-boot, Scheme B: 64.00 GiB unixnu / 153.81 GiB userdata).
+# Written via tools/salami-partition-op591bl1-64g.py (UniXNU gpt.py) from recovery; Format data rebuilds userdata.
 partition = "unixnu"
-first_lba = 52943616   # sda15, written 2026-12-04 by tools/salami-partition.py apply (32 GiB)
-last_lba = 61332223    # read back and verified; userdata (sda14) now ends at 52943615
+first_lba = 44555008   # sda15, 64.00 GiB (16,777,216 x 4K sectors, 1 MiB aligned)
+last_lba = 61332223    # userdata (sda14) ends at 44555007 (4234843..44555007, 153.81 GiB)
 lba_bytes = 4096
 
 [kernel]
@@ -168,10 +168,10 @@ kernel_args = [
 tool = "scripts/build-boot-runtime.py"
 target = "ios27"
 build = "24A446"
-# The Data volume inside unixnu after the OS root windows and the log. iOS: the root image is about 16.56 GB (OS 10223616000 and
-# SystemOS 6023020544 bytes, the two .vroot tables and the payload), the store window of 14 GiB plus its bitmap starts at block
-# 4456335 of unixnu (8388608 blocks, 1 GiB log reserve at the end), about 1.7 GB above the root image.
-data_gib = 14
+# The Data volume inside unixnu after the OS root windows and the log. iOS: the root image is about 16.56 GB (16560160768 B =
+# 4043008 blocks). On 64 GiB unixnu (16777216 blocks, 1 GiB log reserve at the end), data_gib = 46 (matching seed-data-grow.py
+# auto_gib) puts the store window + 369-block bitmap/header at block 4456079, leaving ~1.58 GiB (1.69 GB) above the root image.
+data_gib = 46
 skip_setup = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 # The iPadOS 27 wallpaper overlays name iPad paths; iOS has none yet.
