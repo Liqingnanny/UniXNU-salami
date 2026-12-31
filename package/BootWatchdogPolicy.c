@@ -36,7 +36,12 @@ static const char lite_jobs[]=
  // Advice and statistics services with nothing to advise on here (untagged-3f2bd680: PerfPowerServices alone held 1.8 of 7 CPUs while it
  // wrote its power database, BackgroundShortcutRunner 0.3 to 0.5 all boot, duetexpertd 0.17 in Safari). Temporarily disabled to measure.
  "com.apple.PerfPowerServices,com.apple.PerfPowerServicesExtended,com.apple.perfpowermetricd,com.apple.siriinferenced,"
- "com.apple.siriknowledged,com.apple.siriactionsd,com.apple.duetexpertd,com.apple.modelcatalogd";
+ "com.apple.siriknowledged,com.apple.siriactionsd,com.apple.duetexpertd,com.apple.modelcatalogd,"
+ // Phase 2: disable voice/dictation, telemetry/diagnostics, background ML and health daemons (cloudd intentionally kept).
+ "com.apple.assistantd,com.apple.assistant_service,com.apple.sirittsd,"
+ "com.apple.analyticsd,com.apple.diagnosticd,com.apple.symptomsd,com.apple.triald,"
+ "com.apple.intelligencecontextd,com.apple.intelligenceflowd,com.apple.intelligenceplatformd,"
+ "com.apple.spotlightknowledged,com.apple.healthd";
 // The board's always-on switches (pexpert/gen/bootargs.c reads them after the command line, which wins), so the boot loader's line,
 // at most 1000 bytes, carries only what changes between images: the staged system apps' view over /Applications (their icons), the
 // data-protection class kept on the unencrypted Data volume (PosterBoard's wallpaper store), and the camera daemon off (no camera:
@@ -54,8 +59,8 @@ static const char lite_jobs[]=
 // reference board's value, so a fling's momentum is drawn fast too): salami drew about 17 frames a second under a finger (diag 2026-12-04).
 // sheng-backlight=2: panel brightness by DCS 0x51 through DSI0 (AstonPanel.cpp, salami's AMB670YF07 levels).
 // appsync=1: the AppSync overlay (board.toml payload.runtime appsync), for backboardd's physical brightness control.
-char PE_builtin_boot_args[]="appsync=1 sheng-backlight=2 sheng-gpu-dcvs-min=4 sheng-gpu-dcvs-boost-ms=1000 sheng-aks-sls=3 sheng-wifi-scan=1 sheng-audio=19 sheng-audio-tfa=1 sheng-audio-tone-ms=2500 sheng-audio-atten=18 owner-staged-apps=1 owner-dataprotect=1 sheng-disable-jobs=com.apple.cameracaptured sched_preemption_disable_debug_mode=1 interrupt-masked-debug-mode=1";
-static char policy[2048],jobs[200];
+char PE_builtin_boot_args[]="appsync=1 sheng-backlight=2 sheng-gpu-dcvs-min=4 sheng-gpu-dcvs-boost-ms=1000 sheng-aks-sls=3 sheng-wifi-scan=1 sheng-audio=0 sheng-audio-tfa=0 sheng-audio-tone-ms=0 owner-staged-apps=1 owner-dataprotect=1 sheng-disable-jobs=com.apple.cameracaptured sched_preemption_disable_debug_mode=1 interrupt-masked-debug-mode=1";
+static char policy[4096],jobs[200];
 volatile int sheng_watchdog_policy_status=-1;
 
 // sheng-setup=1 or data-reset=2 (the install entry's "show Hello" choice): remove Setup's completion flags once, so this boot shows the Hello page.

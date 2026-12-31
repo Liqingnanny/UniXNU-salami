@@ -594,7 +594,7 @@ bool i2cLevel(uintptr_t pin) {return rd32(pin, 4) & 1;}
 // a busy CPU, and at the controller's 190 reports a second the touch thread held a whole core while a finger was down (diag 2026-12-04).
 // Reports are read at 1 us (sheng-touch-us sets it, 1..10); any transfer that fails at the short delay goes back to 3 us for good.
 unsigned gI2cUs = 3;
-void i2cDelay() {ioDelayUs(nullptr, gI2cUs);}
+void i2cDelay() {if (gI2cUs) ioDelayUs(nullptr, gI2cUs);}
 bool i2cClockHigh(uintptr_t scl) {
     i2cLine(scl, true);
     for (unsigned i = 0; i < 4000; ++i) {if (i2cLevel(scl)) return true; ioDelayUs(nullptr, 5);}   // clock stretching, 20 ms
@@ -659,7 +659,7 @@ int i2cRead(Session &s, uint8_t *buf, size_t len) {
     for (size_t i = 0; !rc && i < len; ++i) if (!i2cReceive(sda, scl, buf + i, i + 1 < len)) rc = -5;
     i2cStop(sda, scl);
     i2cRing(s, true, buf, len, rc);
-    if (rc && gI2cUs < 3) gI2cUs = 3;   // too fast for this bus: back to the slow clock for good
+    if (rc && gI2cUs < 3) gI2cUs = (gI2cUs == 0) ? 1 : 3;   // step down: 0 -> 1 -> 3 us
     return rc;
 }
 int i2cWrite(Session &s, const uint8_t *buf, size_t len) {
@@ -677,7 +677,7 @@ uint16_t tcmLe16(const uint8_t *p) {return static_cast<uint16_t>(p[0] | p[1] << 
 // One message: a 64-byte read holds the header (0xA5, code, length), the start of the payload and the 0x5A end; a longer payload is
 // completed with continued reads, each starting 0xA5 0x03. Returns 0 with code 0 when the controller has nothing queued.
 int tcmMessage(Session &s) {
-    uint8_t chunk[64];
+    uint8_t chunk[48];
     gTcm.code = 0; gTcm.length = 0;
     int rc = i2cRead(s, chunk, sizeof chunk);
     if (rc) return rc;
@@ -844,14 +844,14 @@ static void s3908Loop(Session &s, unsigned stage) {
     unsigned pollOnly = 0;
     PE_parse_boot_argn("sheng-touch-poll", &pollOnly, sizeof pollOnly);
     const bool irqArmed = !pollOnly && armTouchIrq(s);
-    {unsigned us = 1; PE_parse_boot_argn("sheng-touch-us", &us, sizeof us); gI2cUs = us >= 1 && us <= 10 ? us : 1;}   // reports: the fast clock
+    {unsigned us = 0; PE_parse_boot_argn("sheng-touch-us", &us, sizeof us); gI2cUs = us <= 10 ? us : 0;}   // reports: 0 us with 0->1->3 fallback
     uint32_t seen = gTouchIrqEvents, lastReport = touchMs();
     bool down = false;
     unsigned rowTick = 0, failures = 0;
     for (;;) {
         native_touch_loop_step = 1;
-        if (irqArmed && !down) {
-            assert_wait_timeout((event_t)&gTouchIrqEvents, THREAD_UNINT, 100, kMillisecondScale);
+        if (irqArmed) {
+            assert_wait_timeout((event_t)&gTouchIrqEvents, THREAD_UNINT, down ? 16 : 100, kMillisecondScale);
             if (gTouchIrqEvents != seen) clear_wait(current_thread(), THREAD_AWAKENED);
             else thread_block(THREAD_CONTINUE_NULL);
         } else {

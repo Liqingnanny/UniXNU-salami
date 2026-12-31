@@ -28,11 +28,11 @@ os_profile = "ios-27.0.1-24A446"
 # GPT name "unixnu" only (drivers/ShengUfs/RootLayout.h); Android's userdata is never opened. The image file keeps the upstream
 # name userdata-root.img; it is written to unixnu, never to userdata.
 [userdata]
-# OP591BL1 (256 GB, HyperOS 4 dual-boot, Scheme B: 64.00 GiB unixnu / 153.81 GiB userdata).
-# Written via tools/salami-partition-op591bl1-64g.py (UniXNU gpt.py) from recovery; Format data rebuilds userdata.
+# OP591BL1 (256 GB, HyperOS 4 dual-boot, Phase 2: 96.00 GiB unixnu / 121.81 GiB userdata).
+# Written via tools/salami-partition-op591bl1-96g.py (UniXNU gpt.py) from recovery; Format data rebuilds userdata.
 partition = "unixnu"
-first_lba = 44555008   # sda15, 64.00 GiB (16,777,216 x 4K sectors, 1 MiB aligned)
-last_lba = 61332223    # userdata (sda14) ends at 44555007 (4234843..44555007, 153.81 GiB)
+first_lba = 36166400   # sda15, 96.00 GiB (25,165,824 x 4K sectors, 1 MiB aligned)
+last_lba = 61332223    # userdata (sda14) ends at 36166399 (4234843..36166399, 121.81 GiB)
 lba_bytes = 4096
 
 [kernel]
@@ -143,24 +143,21 @@ kernel_args = [
   # Keys: power on PMK8550 PON and volume on PM8550 GPIO, the same PMICs as aston. Volume up/down may be swapped against aston;
   # sheng-buttons-swap=0 restores the reference order.
   "sheng-buttons=1", "sheng-log=1",
-  "smp=1", "armcpu-spi-ipi=1", "armcpu-self-ipi=1", "armcpu-edge=1", "sheng-data-persist=2",
+  "smp=1", "armcpu-spi-ipi=1", "armcpu-self-ipi=1", "armcpu-edge=1", "armcpu-idle=2", "sheng-data-persist=2",
   # salami milestone 3: aston's GPU arguments (this phone's ZAP pinned in scripts/data/aston-gpu-inputs.json).
   # salami bring-up: BootLog rows of the sys and power groups (GPU, CPU, storage state) in the log at the end of unixnu.
   "log-sys=1", "log-power=1",
   # The diagnostic run (sheng-diag=1 sheng-diag-export=300, 2026-12-04) showed 1.5-2 cores in use while typing, not saturation.
-  "log-wifi=1", "log-audio=1",
+  "log-wifi=1",
   # salami milestone 2: S3908 on bit-banged I2C (package/TouchProbe.cpp, sheng-touch-chip=3908); contacts go to ShengHidInput.
   "sheng-touch=4", "sheng-touch-chip=3908", "sheng-touch-hid=1",
   "sheng-gpu-power=9", "sheng-gpu-metal=1", "sheng-fb-gpu=1", "fb-gpu=1", "fb-bgra=1", "sheng-gpu-dcvs=1", "gpu-addon=1",
-  # Scaled presentation (unixnu-patches/GopFramebuffer, AdrenoMetal 0002): iOS draws 1320x2946 (440x982 points @3x, the panel's
-  # aspect at the iPhone 16 Pro Max width) and the GPU resamples each frame to the 1080x2412 scanout. 1320x2868 (the 16 Pro Max's own
-  # size) was tried for the keyboard layout loop and did not change it (2026-12-04). Drop both to draw 1:1.
-  "fb-logical-w=1320", "fb-logical-h=2946",
+  # Native 1:1 presentation (1080x2412 @3x = 360x804 points): cuts rendered pixels by 33%, avoids per-frame GPU resample.
   # Radios, battery and USB, as on the reference board (same SoC wiring on salami: WCN7850 on PCIe0 with WL_EN gpio80, Bluetooth
   # on UART14 with BT_EN gpio81, ADSP battery manager over PMIC GLINK, DWC3). sheng-adsp=2 also starts the battery (BatteryProbe).
   # log-audio carries the [adsp] rows; the line has a 1000-byte limit, so log-input/display/gpu are off (add back when needed).
   "sheng-adsp=2", "sheng-wifi=5", "sheng-bluetooth=1", "sheng-usb=1", "sheng-cpufreq=4",
-  "sheng-cpufreq-boost-ms=300", "sheng-cpufreq-frame-ms=0",
+  "sheng-cpufreq-boost-ms=600", "sheng-cpufreq-frame-ms=150",
   "no-lc=1", "vsync=60", "vsync-fixed=1", "sheng-disable-watchdogd=1", "sheng-lite=1",
 ]
 
@@ -169,9 +166,8 @@ tool = "scripts/build-boot-runtime.py"
 target = "ios27"
 build = "24A446"
 # The Data volume inside unixnu after the OS root windows and the log. iOS: the root image is about 16.56 GB (16560160768 B =
-# 4043008 blocks). On 64 GiB unixnu (16777216 blocks, 1 GiB log reserve at the end), data_gib = 46 (matching seed-data-grow.py
-# auto_gib) puts the store window + 369-block bitmap/header at block 4456079, leaving ~1.58 GiB (1.69 GB) above the root image.
-data_gib = 46
+# 4043008 blocks). On 96 GiB unixnu (25165824 blocks, 1 GiB log reserve at the end), data_gib = 78 (~83.75 GB Data).
+data_gib = 78
 skip_setup = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 # The iPadOS 27 wallpaper overlays name iPad paths; iOS has none yet.
@@ -222,11 +218,8 @@ confirm_args = ["data-reset=1", "data-reset=2"]
 
 [payload.adt]
 chip_id = "8142"
-# iOS's RAM: the reference board's 4.75 GiB (0x130000000) left iOS 27 under steady memory pressure here (log untagged-15aa4ef7:
-# idle apps reaped all boot, SpringBoard killed at its high-water limit, the keyboard's InputUI starved). 8 GiB is a real iPhone 16
-# Pro Max and the largest window DarwinBoot takes, but with 8 GiB (window at 0x8c0004000) the kernel never drew its boot screen after
-# the hand-off (2026-12-04). 6 GiB is what the reference board's macOS profile runs with.
-owned_memory_size = "0x180000000"
+# 8 GiB RAM (0x8c0004000..0xac0004000), enabled by patches/xnu-12377/salami-bootstrap-capacity-34.patch.
+owned_memory_size = "0x200000000"
 packed_data_ramdisk = true
 persistent_data = true
 unique_chip_id = "required"

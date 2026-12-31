@@ -17,6 +17,8 @@ from pathlib import Path
 
 CONFIG = '::/EFI/UniXNU/unixnu.toml'
 KEEP_TYPES = ('xnu',)
+MAX_ENTRIES = 5
+MAX_ARGS_BYTES = 1000
 
 
 def value(v):
@@ -88,11 +90,19 @@ def main():
                 vid, title, edits = spec.split('|', 2)
                 if not vid.startswith('v-'):
                     raise SystemExit(f'variant ids start with v-: {vid}')
-                out += table('[entry]', dict(entry, id=vid, title=title, args=edit_args(entry['args'], edits))) + '\n'
+                new_args = edit_args(entry['args'], edits)
+                if len(new_args.encode('utf-8')) > MAX_ARGS_BYTES:
+                    raise SystemExit(f'variant {vid} args exceed {MAX_ARGS_BYTES} bytes ({len(new_args.encode("utf-8"))})')
+                out += table('[entry]', dict(entry, id=vid, title=title, args=new_args)) + '\n'
     out += table('[entry]', {'id': 'restart', 'title': 'Restart', 'type': 'action', 'action': 'reset'}) + '\n'
     out += table('[entry]', {'id': 'shutdown', 'title': 'Power off', 'type': 'action', 'action': 'shutdown'})
     check = tomllib.loads(out)
     ids = [e['id'] for e in check['entry']]
+    if len(ids) > MAX_ENTRIES:
+        raise SystemExit(f'menu has {len(ids)} entries ({ids}), exceeding UEFI visible limit {MAX_ENTRIES}')
+    for e in check['entry']:
+        if 'args' in e and len(e['args'].encode('utf-8')) > MAX_ARGS_BYTES:
+            raise SystemExit(f'entry {e["id"]} args exceed {MAX_ARGS_BYTES} bytes ({len(e["args"].encode("utf-8"))})')
     assert check['boot']['default'] in ids and len(set(ids)) == len(ids)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'unixnu.toml'
